@@ -1,5 +1,6 @@
 package dev.junckes.knwm.wlr
 
+import dev.junckes.knwm.core.Rect
 import dev.junckes.knwm.bindings.wlroots.wlr_xdg_surface_schedule_configure
 import dev.junckes.knwm.bindings.wlroots.wlr_xdg_popup
 import kotlinx.cinterop.CPointer
@@ -18,6 +19,14 @@ class WlrXdgSurface(
 
     val configureSerial: UInt
         get() = handle.pointed.current.configure_serial
+
+    internal val geometry: Rect
+        get() = Rect(
+            x = handle.pointed.current.geometry.x,
+            y = handle.pointed.current.geometry.y,
+            width = handle.pointed.current.geometry.width,
+            height = handle.pointed.current.geometry.height,
+        )
 
     val surface: WlrSurface
         get() = WlrSurface(

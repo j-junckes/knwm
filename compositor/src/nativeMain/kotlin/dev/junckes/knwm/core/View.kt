@@ -85,6 +85,7 @@ internal class View(
         this.width = width
         this.height = height
         updateBorders()
+        clipToClientArea()
         toplevel.setSize(width, height)
     }
 
@@ -97,6 +98,7 @@ internal class View(
         this.width = width
         this.height = height
         updateBorders()
+        clipToClientArea()
 
         if (!sizeChanged) return false
 
@@ -108,21 +110,23 @@ internal class View(
     }
 
     fun clipToClientArea() {
+        val geometry = toplevel.surface.geometry
         surfaceTree.setSubsurfaceTreeClip(
-            x = 0,
-            y = 0,
+            x = geometry.x,
+            y = geometry.y,
             width = width,
             height = height,
         )
     }
 
-    fun clearClientAreaClip() {
-        surfaceTree.clearSubsurfaceTreeClip()
-    }
-
     fun updateCommittedSize() {
-        val committedWidth = toplevel.width.takeIf { it > 0 } ?: surface.width
-        val committedHeight = toplevel.height.takeIf { it > 0 } ?: surface.height
+        val geometry = toplevel.surface.geometry
+        val committedWidth = geometry.width.takeIf { it > 0 }
+            ?: toplevel.width.takeIf { it > 0 }
+            ?: surface.width
+        val committedHeight = geometry.height.takeIf { it > 0 }
+            ?: toplevel.height.takeIf { it > 0 }
+            ?: surface.height
         if (committedWidth <= 0 || committedHeight <= 0) return
 
         val pendingSerial = pendingLayoutConfigureSerial
@@ -133,6 +137,7 @@ internal class View(
         width = committedWidth
         height = committedHeight
         updateBorders()
+        clipToClientArea()
     }
 
     val waitingForLayoutCommit: Boolean

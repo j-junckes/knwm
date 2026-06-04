@@ -538,7 +538,7 @@ internal class WindowManager(
         val layout = activeLayoutKind()
         if (layout == LayoutKind.Floating) {
             views.forEach { view ->
-                view.clearClientAreaClip()
+                view.clipToClientArea()
             }
             updateBorderColors()
             return
