@@ -1,0 +1,3 @@
+headers = lua.h lauxlib.h lualib.h
+compilerOpts.linux = -I/usr/include
+linkerOpts.linux = -llua -lm -ldl

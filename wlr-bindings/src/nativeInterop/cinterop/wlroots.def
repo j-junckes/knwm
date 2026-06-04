@@ -1,0 +1,34 @@
+headers = \
+    knwm_listener.h \
+    wayland-server.h \
+    wlr/backend.h \
+    wlr/backend/multi.h \
+    wlr/backend/wayland.h \
+    wlr/backend/x11.h \
+    wlr/types/wlr_output.h \
+    wlr/types/wlr_output_layout.h \
+    wlr/types/wlr_scene.h \
+    wlr/types/wlr_xdg_shell.h \
+    wlr/types/wlr_xdg_decoration_v1.h \
+    wlr/types/wlr_layer_shell_v1.h \
+    wlr/types/wlr_viewporter.h \
+    wlr/types/wlr_fractional_scale_v1.h \
+    wlr/types/wlr_xdg_output_v1.h \
+    wlr/types/wlr_cursor.h \
+    wlr/types/wlr_input_device.h \
+    wlr/types/wlr_keyboard.h \
+    wlr/types/wlr_pointer.h \
+    wlr/types/wlr_seat.h \
+    wlr/types/wlr_xcursor_manager.h \
+    wlr/render/wlr_renderer.h \
+    wlr/render/allocator.h \
+    wlr/types/wlr_compositor.h \
+    wlr/types/wlr_subcompositor.h \
+    wlr/types/wlr_data_device.h \
+    wlr/types/wlr_linux_dmabuf_v1.h \
+    wlr/util/edges.h \
+    wlr/util/box.h \
+    wlr/util/log.h
+
+compilerOpts.linux = -I/usr/include -I/usr/include/wlroots-0.20 -I/usr/include/pixman-1 -I/usr/include/libdrm -DWLR_USE_UNSTABLE
+linkerOpts.linux = -L/usr/lib -lwlroots-0.20 -lwayland-server -lm
