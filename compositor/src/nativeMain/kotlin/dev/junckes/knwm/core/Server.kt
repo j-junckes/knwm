@@ -58,6 +58,7 @@ class Server private constructor(
     private val decorations: XdgDecorationTracker,
     private val runtimeConfig: RuntimeConfigManager,
     private val configWatcher: ConfigWatcher?,
+    private val ipcServer: IpcServer?,
 ) {
     private val listeners = mutableListOf<WlrListener>()
 
@@ -83,6 +84,7 @@ class Server private constructor(
         listeners.clear()
         decorations.destroy()
 
+        ipcServer?.destroy()
         configWatcher?.destroy()
         runtimeConfig.destroy()
         layers.destroy()
@@ -153,8 +155,11 @@ class Server private constructor(
     }
 
     companion object {
-        fun create(): Server {
-            return create(DefaultConfigProvider)
+        fun create(options: CompositorOptions = CompositorOptions()): Server {
+            val configProvider = options.configPath
+                ?.let(::LuaConfigProvider)
+                ?: DefaultConfigProvider
+            return create(configProvider)
         }
 
         private fun create(configProvider: ConfigProvider): Server {
@@ -262,6 +267,13 @@ class Server private constructor(
 
             val socketName = display.addSocketAuto()
             setenv("WAYLAND_DISPLAY", socketName, 1)
+            val ipcServer = IpcServer.create(
+                eventLoop = display.eventLoop,
+                waylandDisplay = socketName,
+                perform = windows::perform,
+                reloadConfig = runtimeConfig::reload,
+                quit = display::terminate,
+            )
 
             val server = Server(
                 display = display,
@@ -289,6 +301,7 @@ class Server private constructor(
                 decorations = decorations,
                 runtimeConfig = runtimeConfig,
                 configWatcher = configWatcher,
+                ipcServer = ipcServer,
             )
 
             server.installListeners()

@@ -148,48 +148,25 @@ internal object DefaultConfigProvider : ConfigProvider {
     }
 }
 
+internal class LuaConfigProvider(
+    private val path: String,
+    private val packageDirectory: String? = path.substringBeforeLast('/', missingDelimiterValue = "."),
+) : ConfigProvider {
+    override fun load(): KnwmConfig {
+        return loadLuaConfig(
+            configPath = path,
+            packageDirectory = packageDirectory,
+        )
+    }
+}
+
 internal class XdgLuaConfigProvider : ConfigProvider {
     override fun load(): KnwmConfig {
-        val builder = LuaConfigBuilder()
         val configPath = ensureMainConfig()
-        val state = luaL_newstate()
-        if (state == null) {
-            println("knwm: failed to create Lua state; using built-in defaults")
-            return builder.config(configPath)
-        }
-
-        var keepState = false
-        return try {
-            activeLuaBuilder = builder
-            luaL_openselectedlibs(state, -1, 0)
-            registerKnwmApi(state)
-            prependPackagePath(state, configDirectory())
-
-            val loadStatus = if (configPath != null) {
-                luaL_loadfilex(state, configPath, null)
-            } else {
-                luaL_loadbufferx(
-                    state,
-                    DEFAULT_LUA_CONFIG,
-                    DEFAULT_LUA_CONFIG.length.toULong(),
-                    "knwm-default-config",
-                    null,
-                )
-            }
-            if (loadStatus == LUA_OK && lua_pcallk(state, 0, 0, 0, 0, null) == LUA_OK) {
-                keepState = true
-                builder.config(configPath).withLuaRuntime(LuaRuntime(state))
-            } else {
-                println("knwm: failed to load Lua config: ${luaString(state, -1) ?: "unknown error"}")
-                builder.resetToDefaults()
-                builder.config(configPath, loadFailed = true)
-            }
-        } finally {
-            activeLuaBuilder = null
-            if (!keepState) {
-                lua_close(state)
-            }
-        }
+        return loadLuaConfig(
+            configPath = configPath,
+            packageDirectory = configDirectory(),
+        )
     }
 
     private fun ensureMainConfig(): String? {
@@ -216,6 +193,51 @@ internal class XdgLuaConfigProvider : ConfigProvider {
     private fun configHome(): String {
         return getenv("XDG_CONFIG_HOME")?.toKString()
             ?: "${getenv("HOME")?.toKString() ?: "."}/.config"
+    }
+}
+
+private fun loadLuaConfig(
+    configPath: String?,
+    packageDirectory: String?,
+): KnwmConfig {
+    val builder = LuaConfigBuilder()
+    val state = luaL_newstate()
+    if (state == null) {
+        println("knwm: failed to create Lua state; using built-in defaults")
+        return builder.config(configPath)
+    }
+
+    var keepState = false
+    return try {
+        activeLuaBuilder = builder
+        luaL_openselectedlibs(state, -1, 0)
+        registerKnwmApi(state)
+        prependPackagePath(state, packageDirectory)
+
+        val loadStatus = if (configPath != null) {
+            luaL_loadfilex(state, configPath, null)
+        } else {
+            luaL_loadbufferx(
+                state,
+                DEFAULT_LUA_CONFIG,
+                DEFAULT_LUA_CONFIG.length.toULong(),
+                "knwm-default-config",
+                null,
+            )
+        }
+        if (loadStatus == LUA_OK && lua_pcallk(state, 0, 0, 0, 0, null) == LUA_OK) {
+            keepState = true
+            builder.config(configPath).withLuaRuntime(LuaRuntime(state))
+        } else {
+            println("knwm: failed to load Lua config: ${luaString(state, -1) ?: "unknown error"}")
+            builder.resetToDefaults()
+            builder.config(configPath, loadFailed = true)
+        }
+    } finally {
+        activeLuaBuilder = null
+        if (!keepState) {
+            lua_close(state)
+        }
     }
 }
 

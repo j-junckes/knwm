@@ -20,6 +20,7 @@ kotlin {
     sourceSets {
         nativeMain.dependencies {
             implementation(project(":compositor"))
+            implementation(libs.clikt)
         }
     }
 }

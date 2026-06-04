@@ -8,6 +8,7 @@ import dev.junckes.knwm.bindings.wlroots.wl_display_destroy
 import dev.junckes.knwm.bindings.wlroots.wl_display_destroy_clients
 import dev.junckes.knwm.bindings.wlroots.wl_display_get_event_loop
 import dev.junckes.knwm.bindings.wlroots.wl_display_run
+import dev.junckes.knwm.bindings.wlroots.wl_display_terminate
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.toKString
 
@@ -40,6 +41,11 @@ class WlDisplay private constructor(
     fun run() {
         checkAlive()
         wl_display_run(handle)
+    }
+
+    fun terminate() {
+        if (!alive) return
+        wl_display_terminate(handle)
     }
 
     fun destroyClients() {

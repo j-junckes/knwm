@@ -38,6 +38,10 @@ struct knwm_fd_event_source *knwm_event_loop_add_fd(
 );
 void knwm_fd_event_source_destroy(struct knwm_fd_event_source *source);
 
+int knwm_ipc_bind(const char *path);
+int knwm_ipc_accept(int fd);
+int knwm_ipc_connect(const char *path);
+
 int knwm_keyboard_set_default_keymap(struct wlr_keyboard *keyboard);
 int knwm_scene_surface_at(
     struct wlr_scene *scene,

@@ -2,10 +2,15 @@
 
 #include <cairo/cairo.h>
 #include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stddef.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
 #include <pango/pangocairo.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include <stddef.h>
 #include <string.h>
 #include <xkbcommon/xkbcommon.h>
 #include <drm_fourcc.h>
@@ -277,6 +282,113 @@ void knwm_fd_event_source_destroy(struct knwm_fd_event_source *source) {
         }
         free(source);
     }
+}
+
+static int knwm_set_cloexec(int fd) {
+    int flags = fcntl(fd, F_GETFD, 0);
+    if (flags < 0) {
+        return 0;
+    }
+    return fcntl(fd, F_SETFD, flags | FD_CLOEXEC) == 0;
+}
+
+static int knwm_set_nonblock(int fd) {
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0) {
+        return 0;
+    }
+    return fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0;
+}
+
+static int knwm_sockaddr_un(const char *path, struct sockaddr_un *addr, socklen_t *length) {
+    if (path == NULL || path[0] == '\0') {
+        errno = EINVAL;
+        return 0;
+    }
+
+    memset(addr, 0, sizeof(*addr));
+    addr->sun_family = AF_UNIX;
+
+    size_t path_length = strlen(path);
+    if (path_length >= sizeof(addr->sun_path)) {
+        errno = ENAMETOOLONG;
+        return 0;
+    }
+
+    memcpy(addr->sun_path, path, path_length + 1);
+    *length = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + path_length + 1);
+    return 1;
+}
+
+int knwm_ipc_bind(const char *path) {
+    struct sockaddr_un addr;
+    socklen_t length = 0;
+    if (!knwm_sockaddr_un(path, &addr, &length)) {
+        return -1;
+    }
+
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) {
+        return -1;
+    }
+
+    if (!knwm_set_cloexec(fd) || !knwm_set_nonblock(fd)) {
+        close(fd);
+        return -1;
+    }
+
+    unlink(path);
+    if (bind(fd, (struct sockaddr *)&addr, length) < 0) {
+        close(fd);
+        return -1;
+    }
+
+    if (listen(fd, 16) < 0) {
+        close(fd);
+        unlink(path);
+        return -1;
+    }
+
+    return fd;
+}
+
+int knwm_ipc_accept(int fd) {
+    int client_fd = accept(fd, NULL, NULL);
+    if (client_fd < 0) {
+        return -1;
+    }
+
+    if (!knwm_set_cloexec(client_fd) || !knwm_set_nonblock(client_fd)) {
+        close(client_fd);
+        return -1;
+    }
+
+    return client_fd;
+}
+
+int knwm_ipc_connect(const char *path) {
+    struct sockaddr_un addr;
+    socklen_t length = 0;
+    if (!knwm_sockaddr_un(path, &addr, &length)) {
+        return -1;
+    }
+
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) {
+        return -1;
+    }
+
+    if (!knwm_set_cloexec(fd)) {
+        close(fd);
+        return -1;
+    }
+
+    if (connect(fd, (struct sockaddr *)&addr, length) < 0) {
+        close(fd);
+        return -1;
+    }
+
+    return fd;
 }
 
 int knwm_keyboard_set_default_keymap(struct wlr_keyboard *keyboard) {
