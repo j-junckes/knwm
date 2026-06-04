@@ -1,0 +1,217 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v[0-9]*.[0-9]*.[0-9]*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: build and publish linux x64 release
+    runs-on: ubuntu-22.04
+    if: ${{ github.ref_type == 'tag' && startsWith(github.ref_name, 'v') }}
+
+    env:
+      ARTIFACT_NAME: knwm-linux-x64
+      LIBDISPLAY_INFO_VERSION: "0.3.0"
+      LIBLIFTOFF_VERSION: "v0.5.0"
+      WLR_VERSION: "0.20.0"
+      WAYLAND_VERSION: "1.23.1"
+      WAYLAND_PROTOCOLS_VERSION: "1.43"
+
+    steps:
+      - name: Validate release tag
+        run: |
+          set -euo pipefail
+
+          if [[ ! "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "release tags must match vX.X.X, got: ${GITHUB_REF_NAME}" >&2
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            ca-certificates \
+            curl \
+            git \
+            glslang-tools \
+            hwdata \
+            libdrm-dev \
+            libegl1-mesa-dev \
+            libexpat1-dev \
+            libffi-dev \
+            libgles2-mesa-dev \
+            libglvnd-dev \
+            libinput-dev \
+            liblcms2-dev \
+            liblua5.4-dev \
+            libpixman-1-dev \
+            libseat-dev \
+            libudev-dev \
+            libvulkan-dev \
+            libxcb-composite0-dev \
+            libxcb-errors-dev \
+            libxcb-icccm4-dev \
+            libxcb-present-dev \
+            libxcb-render0-dev \
+            libxcb-render-util0-dev \
+            libxcb-res0-dev \
+            libxcb-shm0-dev \
+            libxcb-sync-dev \
+            libxcb-xfixes0-dev \
+            libxcb-xinput-dev \
+            libxcb-xkb-dev \
+            libxcb1-dev \
+            libxkbcommon-dev \
+            libxml2-dev \
+            meson \
+            ninja-build \
+            pkg-config \
+            python3 \
+            xwayland
+
+          sudo ln -sf /usr/include/lua5.4/lua.h /usr/include/lua.h
+          sudo ln -sf /usr/include/lua5.4/luaconf.h /usr/include/luaconf.h
+          sudo ln -sf /usr/include/lua5.4/lauxlib.h /usr/include/lauxlib.h
+          sudo ln -sf /usr/include/lua5.4/lualib.h /usr/include/lualib.h
+          sudo ln -sf /usr/lib/x86_64-linux-gnu/liblua5.4.so /usr/lib/x86_64-linux-gnu/liblua.so
+
+      - name: Build native dependencies
+        run: |
+          set -euo pipefail
+
+          build_root="$RUNNER_TEMP/native-deps"
+          mkdir -p "$build_root"
+
+          curl -L "https://wayland.freedesktop.org/releases/wayland-${WAYLAND_VERSION}.tar.xz" \
+            -o "$build_root/wayland.tar.xz"
+          tar -xf "$build_root/wayland.tar.xz" -C "$build_root"
+          meson setup "$build_root/wayland-build" "$build_root/wayland-${WAYLAND_VERSION}" \
+            --prefix=/usr \
+            --libdir=lib/x86_64-linux-gnu \
+            --buildtype=release \
+            -Ddocumentation=false
+          meson compile -C "$build_root/wayland-build"
+          sudo meson install -C "$build_root/wayland-build"
+
+          curl -L "https://wayland.freedesktop.org/releases/wayland-protocols-${WAYLAND_PROTOCOLS_VERSION}.tar.xz" \
+            -o "$build_root/wayland-protocols.tar.xz"
+          tar -xf "$build_root/wayland-protocols.tar.xz" -C "$build_root"
+          meson setup "$build_root/wayland-protocols-build" "$build_root/wayland-protocols-${WAYLAND_PROTOCOLS_VERSION}" \
+            --prefix=/usr \
+            --buildtype=release
+          meson compile -C "$build_root/wayland-protocols-build"
+          sudo meson install -C "$build_root/wayland-protocols-build"
+
+          curl -L "https://gitlab.freedesktop.org/emersion/libdisplay-info/-/releases/${LIBDISPLAY_INFO_VERSION}/downloads/libdisplay-info-${LIBDISPLAY_INFO_VERSION}.tar.xz" \
+            -o "$build_root/libdisplay-info.tar.xz"
+          tar -xf "$build_root/libdisplay-info.tar.xz" -C "$build_root"
+          meson setup "$build_root/libdisplay-info-build" "$build_root/libdisplay-info-${LIBDISPLAY_INFO_VERSION}" \
+            --prefix=/usr \
+            --libdir=lib/x86_64-linux-gnu \
+            --buildtype=release
+          meson compile -C "$build_root/libdisplay-info-build"
+          sudo meson install -C "$build_root/libdisplay-info-build"
+
+          curl -L "https://gitlab.freedesktop.org/emersion/libliftoff/-/archive/${LIBLIFTOFF_VERSION}/libliftoff-${LIBLIFTOFF_VERSION}.tar.gz" \
+            -o "$build_root/libliftoff.tar.gz"
+          tar -xf "$build_root/libliftoff.tar.gz" -C "$build_root"
+          meson setup "$build_root/libliftoff-build" "$build_root/libliftoff-${LIBLIFTOFF_VERSION}" \
+            --prefix=/usr \
+            --libdir=lib/x86_64-linux-gnu \
+            --buildtype=release
+          meson compile -C "$build_root/libliftoff-build"
+          sudo meson install -C "$build_root/libliftoff-build"
+
+          curl -L "https://gitlab.freedesktop.org/wlroots/wlroots/-/archive/${WLR_VERSION}/wlroots-${WLR_VERSION}.tar.gz" \
+            -o "$build_root/wlroots.tar.gz"
+          tar -xf "$build_root/wlroots.tar.gz" -C "$build_root"
+          meson setup "$build_root/wlroots-build" "$build_root/wlroots-${WLR_VERSION}" \
+            --prefix=/usr \
+            --libdir=lib/x86_64-linux-gnu \
+            --buildtype=release \
+            -Dexamples=false \
+            -Dxwayland=enabled
+          meson compile -C "$build_root/wlroots-build"
+          sudo meson install -C "$build_root/wlroots-build"
+
+      - name: Build release executable
+        run: ./gradlew --no-daemon :app:linkReleaseExecutableLinuxX64
+
+      - name: Package release
+        run: |
+          set -euo pipefail
+
+          dist_dir="$RUNNER_TEMP/${ARTIFACT_NAME}"
+          archive="${ARTIFACT_NAME}-${GITHUB_REF_NAME}.tar.gz"
+
+          mkdir -p "$dist_dir"
+          install -m 0755 app/build/bin/linuxX64/releaseExecutable/knwm.kexe "$dist_dir/knwm"
+          install -m 0755 "$dist_dir/knwm" knwm
+          install -m 0644 LICENSE "$dist_dir/LICENSE"
+
+          {
+            echo "knwm ${GITHUB_REF_NAME}"
+            echo
+            echo "Built on: ubuntu-22.04"
+            echo "glibc: $(getconf GNU_LIBC_VERSION)"
+            echo "Architecture: linux-x64"
+            echo
+            echo "Runtime dependencies:"
+            echo "- wlroots 0.20"
+            echo "- wayland-server"
+            echo "- xkbcommon"
+            echo "- lua"
+          } > "$dist_dir/README.txt"
+
+          tar -C "$RUNNER_TEMP" -czf "$archive" "${ARTIFACT_NAME}"
+          sha256sum "$archive" > "${archive}.sha256"
+          sha256sum knwm > "knwm-${GITHUB_REF_NAME}.sha256"
+          ldd "$dist_dir/knwm" > "knwm-${GITHUB_REF_NAME}.ldd.txt"
+
+          echo "archive=$archive" >> "$GITHUB_ENV"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT_NAME }}-${{ github.ref_name }}
+          path: |
+            knwm
+            ${{ env.archive }}
+            ${{ env.archive }}.sha256
+            knwm-${{ github.ref_name }}.sha256
+            knwm-${{ github.ref_name }}.ldd.txt
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: knwm ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            knwm
+            ${{ env.archive }}
+            ${{ env.archive }}.sha256
+            knwm-${{ github.ref_name }}.sha256
+            knwm-${{ github.ref_name }}.ldd.txt
