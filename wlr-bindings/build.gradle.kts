@@ -36,7 +36,7 @@ val buildKnwmShim by tasks.registering(Exec::class) {
         mkdir -p "$shimBuildDir"
         cc -fPIC -c \
           -I"$shimIncludeDir" \
-          $(pkg-config --cflags wayland-server wlroots-0.20 xkbcommon) \
+          $(pkg-config --cflags wayland-server wlroots-0.20 xkbcommon cairo pangocairo) \
           -DWLR_USE_UNSTABLE \
           "$shimSourceFile" \
           -o "$shimObjectFile"

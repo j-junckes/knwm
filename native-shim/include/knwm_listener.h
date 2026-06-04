@@ -3,6 +3,7 @@
 #include <wayland-server-core.h>
 
 struct wlr_keyboard;
+struct wlr_buffer;
 struct wlr_scene;
 struct wlr_surface;
 
@@ -44,3 +45,18 @@ int knwm_scene_surface_at(
     double ly,
     struct knwm_scene_surface_at_result *result
 );
+
+struct knwm_titlebar_buffer;
+
+struct knwm_titlebar_buffer *knwm_titlebar_buffer_create(void);
+int knwm_titlebar_buffer_update(
+    struct knwm_titlebar_buffer *titlebar,
+    int width,
+    int height,
+    const char *title,
+    const char *app_id,
+    int focused
+);
+struct wlr_buffer *knwm_titlebar_buffer_get(struct knwm_titlebar_buffer *titlebar);
+void knwm_titlebar_buffer_destroy(struct knwm_titlebar_buffer *titlebar);
+struct wlr_buffer *knwm_xdg_toplevel_icon_first_buffer(void *icon);

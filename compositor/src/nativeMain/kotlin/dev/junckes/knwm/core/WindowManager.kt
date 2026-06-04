@@ -15,6 +15,7 @@ import dev.junckes.knwm.wlr.WlrSurface
 import dev.junckes.knwm.wlr.WlrBox
 import dev.junckes.knwm.wlr.WlrXdgPopup
 import dev.junckes.knwm.wlr.WlrXdgToplevel
+import dev.junckes.knwm.wlr.WlrXdgToplevelIconEvent
 import kotlin.math.roundToInt
 
 internal class WindowManager(
@@ -113,6 +114,14 @@ internal class WindowManager(
         view.requestResizeListener = toplevel.listenRequestResize { event ->
             beginResize(view, event.edges)
         }
+        view.setTitleListener = toplevel.listenSetTitle {
+            view.updateTitle()
+            scheduleFrames()
+        }
+        view.setAppIdListener = toplevel.listenSetAppId {
+            view.updateAppId()
+            scheduleFrames()
+        }
 
         views += view
     }
@@ -134,6 +143,26 @@ internal class WindowManager(
 
     fun refocusFocusedView() {
         focusedView?.let { focusView(it) }
+    }
+
+    fun handleDecorationChanged(
+        toplevelId: Long,
+        serverSide: Boolean,
+    ) {
+        val view = views.firstOrNull { it.toplevelId == toplevelId } ?: return
+        view.setServerSideDecorated(serverSide)
+        view.updateFloatingDecorations(activeLayoutIsFloating())
+        applyLayout()
+        scheduleFrames()
+    }
+
+    fun handleToplevelIconChanged(event: WlrXdgToplevelIconEvent) {
+        val view = views.firstOrNull { it.toplevelId == event.toplevel.pointerId } ?: run {
+            event.icon?.destroy()
+            return
+        }
+        view.setIcon(event.icon)
+        scheduleFrames()
     }
 
     fun refreshLayout() {
@@ -227,6 +256,21 @@ internal class WindowManager(
                         focusView(borderHit.view)
                     }
                     beginResize(borderHit.view, borderHit.edges)
+                    return
+                }
+
+                val titlebarButtonHit = titlebarButtonHitAt(cursor.x, cursor.y)
+                if (event.button == BTN_LEFT && titlebarButtonHit != null) {
+                    handleTitlebarButton(titlebarButtonHit)
+                    return
+                }
+
+                val titlebarHit = titlebarHitAt(cursor.x, cursor.y)
+                if (event.button == BTN_LEFT && titlebarHit != null) {
+                    if (activeFocusIsClick()) {
+                        focusView(titlebarHit)
+                    }
+                    beginMove(titlebarHit)
                     return
                 }
             }
@@ -349,14 +393,14 @@ internal class WindowManager(
     ) {
         val fullArea = outputs.fullGeometryAt(
             Point(
-                x = owner.x + BORDER_WIDTH + owner.width / 2,
-                y = owner.y + BORDER_WIDTH + owner.height / 2,
+                x = owner.x + owner.clientOffsetX + owner.width / 2,
+                y = owner.y + owner.clientOffsetY + owner.height / 2,
             ),
         ) ?: outputs.currentGeometry ?: return
         popup.popup.unconstrainFromBox(
             WlrBox(
-                x = fullArea.x - owner.x - BORDER_WIDTH,
-                y = fullArea.y - owner.y - BORDER_WIDTH,
+                x = fullArea.x - owner.x - owner.clientOffsetX,
+                y = fullArea.y - owner.y - owner.clientOffsetY,
                 width = fullArea.width,
                 height = fullArea.height,
             ),
@@ -431,17 +475,77 @@ internal class WindowManager(
         return null
     }
 
+    private fun titlebarHitAt(lx: Double, ly: Double): View? {
+        val x = lx.roundToInt()
+        val y = ly.roundToInt()
+
+        return views.asReversed().firstOrNull { view ->
+            isVisible(view) && view.titlebarContains(x, y)
+        }
+    }
+
+    private fun titlebarButtonHitAt(lx: Double, ly: Double): TitlebarButtonHit? {
+        val x = lx.roundToInt()
+        val y = ly.roundToInt()
+
+        views.asReversed().forEach { view ->
+            if (!isVisible(view)) return@forEach
+
+            val button = view.titlebarButtonAt(x, y)
+            if (button != null) {
+                return TitlebarButtonHit(view, button)
+            }
+        }
+
+        return null
+    }
+
+    private fun handleTitlebarButton(hit: TitlebarButtonHit) {
+        if (activeFocusIsClick()) {
+            focusView(hit.view)
+        }
+
+        when (hit.button) {
+            TitlebarButton.Close -> hit.view.close()
+            TitlebarButton.Maximize -> maximizeFloatingView(hit.view)
+            TitlebarButton.Minimize -> minimizeView(hit.view)
+        }
+        scheduleFrames()
+    }
+
+    private fun minimizeView(view: View) {
+        val wasFocused = focusedView == view
+        view.setMinimized(true)
+        view.setVisible(false)
+        if (wasFocused) {
+            focusedView = null
+            input.clearKeyboardFocus()
+            focusVisibleFallback(excluding = view)
+        }
+    }
+
+    private fun maximizeFloatingView(view: View) {
+        if (!activeLayoutIsFloating()) return
+
+        val area = outputs.currentUsableGeometry ?: outputs.currentGeometry ?: return
+        view.toggleMaximizedTo(area)
+    }
+
     private fun focusNextView() {
+        val candidates = views.filter { view ->
+            view.mapped && tags.isVisible(view, outputs.activeTags)
+        }
         val cycle = focusCycle
-            ?.takeIf { it.views.any { view -> view.mapped && isVisible(view) } }
+            ?.takeIf { it.views.any { view -> view.mapped && tags.isVisible(view, outputs.activeTags) } }
             ?: FocusCycle.from(
-                views = views.filter { view -> view.mapped && isVisible(view) },
+                views = candidates,
                 focusedView = focusedView,
             )
         if (cycle == null) return
 
         val nextCycle = cycle.next()
         focusCycle = nextCycle
+        nextCycle.currentView.setMinimized(false)
         focusView(nextCycle.currentView)
         scheduleFrames()
     }
@@ -538,12 +642,16 @@ internal class WindowManager(
         val layout = activeLayoutKind()
         if (layout == LayoutKind.Floating) {
             views.forEach { view ->
+                view.updateFloatingDecorations(floating = true)
                 view.clipToClientArea()
             }
             updateBorderColors()
             return
         }
 
+        views.forEach { view ->
+            view.updateFloatingDecorations(floating = false)
+        }
         activeMove = null
         activeResize?.view?.setResizing(false)
         activeResize = null
@@ -632,7 +740,7 @@ internal class WindowManager(
     }
 
     private fun isVisible(view: View): Boolean {
-        return tags.isVisible(view, outputs.activeTags)
+        return !view.minimized && tags.isVisible(view, outputs.activeTags)
     }
 
     private fun activeLayoutKind(): LayoutKind {
@@ -741,6 +849,11 @@ private data class InteractiveResize(
 private data class BorderHit(
     val view: View,
     val edges: UInt,
+)
+
+private data class TitlebarButtonHit(
+    val view: View,
+    val button: TitlebarButton,
 )
 
 private data class FocusCycle(

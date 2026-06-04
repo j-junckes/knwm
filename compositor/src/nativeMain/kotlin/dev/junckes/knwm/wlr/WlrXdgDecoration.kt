@@ -1,5 +1,6 @@
 package dev.junckes.knwm.wlr
 
+import dev.junckes.knwm.bindings.wlroots.WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE
 import dev.junckes.knwm.bindings.wlroots.WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE
 import dev.junckes.knwm.bindings.wlroots.wlr_xdg_decoration_manager_v1_create
 import dev.junckes.knwm.bindings.wlroots.wlr_xdg_toplevel_decoration_v1_set_mode
@@ -46,17 +47,31 @@ class WlrXdgToplevelDecoration(
             ),
         )
 
-    fun setServerSide() {
+    private val requestedMode: UInt
+        get() = handle.pointed.requested_mode
+
+    val requestedServerSide: Boolean
+        get() = requestedMode == WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE
+
+    private fun selectedMode(): UInt {
+        return when (requestedMode) {
+            WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE -> WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE
+            WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE -> WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE
+            else -> WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE
+        }
+    }
+
+    fun setRequestedMode() {
         wlr_xdg_toplevel_decoration_v1_set_mode(
             handle,
-            WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE,
+            selectedMode(),
         )
     }
 
-    fun setServerSideIfInitialized(): Boolean {
+    fun setRequestedModeIfInitialized(): Boolean {
         if (!toplevel.initialized) return false
 
-        setServerSide()
+        setRequestedMode()
         return true
     }
 

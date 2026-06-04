@@ -6,6 +6,9 @@ import dev.junckes.knwm.bindings.wlroots.wlr_scene_node_coords
 import dev.junckes.knwm.bindings.wlroots.wlr_scene_node_raise_to_top
 import dev.junckes.knwm.bindings.wlroots.wlr_scene_node_set_enabled
 import dev.junckes.knwm.bindings.wlroots.wlr_scene_node_set_position
+import dev.junckes.knwm.bindings.wlroots.wlr_scene_buffer_create
+import dev.junckes.knwm.bindings.wlroots.wlr_scene_buffer_set_buffer
+import dev.junckes.knwm.bindings.wlroots.wlr_scene_buffer_set_dest_size
 import dev.junckes.knwm.bindings.wlroots.wlr_scene_layer_surface_v1_configure
 import dev.junckes.knwm.bindings.wlroots.wlr_scene_layer_surface_v1_create
 import dev.junckes.knwm.bindings.wlroots.wlr_scene_rect_create
@@ -118,6 +121,15 @@ class WlrSceneTree(
         )
     }
 
+    fun createBuffer(buffer: WlrBuffer?): WlrSceneBuffer {
+        return WlrSceneBuffer(
+            wlrRequire(
+                wlr_scene_buffer_create(handle, buffer?.handle),
+                "failed to create scene buffer",
+            ),
+        )
+    }
+
     fun destroy() {
         if (!alive) return
         alive = false
@@ -181,6 +193,33 @@ class WlrSceneRect(
         wlr_scene_rect_set_color(handle, colorPtr)
     }
 }
+
+class WlrSceneBuffer(
+    internal val handle: CPointer<dev.junckes.knwm.bindings.wlroots.wlr_scene_buffer>,
+) {
+    fun setPosition(x: Int, y: Int) {
+        wlr_scene_node_set_position(handle.pointed.node.ptr, x, y)
+    }
+
+    fun setBuffer(buffer: WlrBuffer?) {
+        if (buffer != null) {
+            wlr_scene_buffer_set_buffer(handle, null)
+        }
+        wlr_scene_buffer_set_buffer(handle, buffer?.handle)
+    }
+
+    fun setDestSize(width: Int, height: Int) {
+        wlr_scene_buffer_set_dest_size(handle, width, height)
+    }
+
+    fun setEnabled(enabled: Boolean) {
+        wlr_scene_node_set_enabled(handle.pointed.node.ptr, enabled)
+    }
+}
+
+class WlrBuffer(
+    internal val handle: CPointer<dev.junckes.knwm.bindings.wlroots.wlr_buffer>,
+)
 
 data class WlrColor(
     val red: Float,

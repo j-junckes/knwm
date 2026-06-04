@@ -9,10 +9,15 @@ import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.rawValue
+import kotlinx.cinterop.toKString
 
 class WlrXdgToplevel(
     internal val handle: CPointer<dev.junckes.knwm.bindings.wlroots.wlr_xdg_toplevel>,
 ) {
+    val pointerId: Long
+        get() = handle.rawValue.toLong()
+
     val surface: WlrXdgSurface
         get() = WlrXdgSurface(
             wlrRequire(
@@ -32,6 +37,12 @@ class WlrXdgToplevel(
 
     val minHeight: Int
         get() = handle.pointed.current.min_height
+
+    val title: String
+        get() = handle.pointed.title?.toKString() ?: ""
+
+    val appId: String
+        get() = handle.pointed.app_id?.toKString() ?: ""
 
     val initialized: Boolean
         get() = surface.initialized
@@ -84,6 +95,22 @@ class WlrXdgToplevel(
                 ?: return@add
 
             callback(WlrXdgToplevelResizeEvent(event))
+        }
+    }
+
+    fun listenSetTitle(callback: () -> Unit): WlrListener {
+        return WlrListener.add(
+            handle.pointed.events.set_title.ptr,
+        ) {
+            callback()
+        }
+    }
+
+    fun listenSetAppId(callback: () -> Unit): WlrListener {
+        return WlrListener.add(
+            handle.pointed.events.set_app_id.ptr,
+        ) {
+            callback()
         }
     }
 }

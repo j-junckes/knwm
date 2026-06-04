@@ -24,6 +24,7 @@ import dev.junckes.knwm.wlr.WlrXCursorManager
 import dev.junckes.knwm.wlr.WlrXdgDecorationManager
 import dev.junckes.knwm.wlr.WlrXdgOutputManager
 import dev.junckes.knwm.wlr.WlrXdgToplevelDecoration
+import dev.junckes.knwm.wlr.WlrXdgToplevelIconManager
 import dev.junckes.knwm.wlr.WlrXdgShell
 import dev.junckes.knwm.wlr.wlrRequire
 import kotlinx.cinterop.pointed
@@ -41,6 +42,7 @@ class Server private constructor(
     val scene: WlrScene,
     val xdgShell: WlrXdgShell,
     val xdgDecorationManager: WlrXdgDecorationManager,
+    val xdgToplevelIconManager: WlrXdgToplevelIconManager,
     val layerShell: WlrLayerShell,
     val viewporter: WlrViewporter,
     val fractionalScaleManager: WlrFractionalScaleManager,
@@ -124,6 +126,7 @@ class Server private constructor(
 
         listeners += xdgShell.listenNewToplevel(windows::handleNewToplevel)
         listeners += xdgDecorationManager.listenNewToplevelDecoration(decorations::handleNewDecoration)
+        listeners += xdgToplevelIconManager.listenSetIcon(windows::handleToplevelIconChanged)
         listeners += layerShell.listenNewSurface(layers::handleNewSurface)
 
         listeners += cursor.listenMotion { event ->
@@ -181,6 +184,8 @@ class Server private constructor(
 
             val xdgShell = WlrXdgShell.create(display)
             val xdgDecorationManager = WlrXdgDecorationManager.create(display)
+            val xdgToplevelIconManager = WlrXdgToplevelIconManager.create(display)
+            xdgToplevelIconManager.setSize(18)
             val layerShell = WlrLayerShell.create(display)
             val seat = WlrSeat.create(display)
 
@@ -237,6 +242,7 @@ class Server private constructor(
                 isLayerSurface = layers::ownsSurface,
                 focusLayerSurface = layers::handleSurfaceClicked,
             )
+            decorations.changed = windows::handleDecorationChanged
             layers.changed = windows::refreshLayout
             layers.keyboardFocusReleased = windows::refocusFocusedView
             outputs.changed = layers::refreshLayout
@@ -267,6 +273,7 @@ class Server private constructor(
                 scene = scene,
                 xdgShell = xdgShell,
                 xdgDecorationManager = xdgDecorationManager,
+                xdgToplevelIconManager = xdgToplevelIconManager,
                 layerShell = layerShell,
                 viewporter = viewporter,
                 fractionalScaleManager = fractionalScaleManager,
@@ -349,13 +356,16 @@ private class RuntimeConfigManager(
 
 private class XdgDecorationTracker {
     private val decorations = mutableListOf<TrackedDecoration>()
+    var changed: (Long, Boolean) -> Unit = { _, _ -> }
 
     fun handleNewDecoration(decoration: WlrXdgToplevelDecoration) {
         lateinit var tracked: TrackedDecoration
+        val toplevelId = decoration.toplevel.pointerId
         val requestModeListener = decoration.listenRequestMode {
-            decoration.setServerSideIfInitialized()
+            applyDecoration(decoration)
         }
         val destroyListener = decoration.listenDestroy {
+            changed(toplevelId, false)
             tracked.destroy()
             decorations -= tracked
         }
@@ -365,12 +375,18 @@ private class XdgDecorationTracker {
             destroyListener = destroyListener,
         )
         decorations += tracked
-        decoration.setServerSideIfInitialized()
+        applyDecoration(decoration)
     }
 
     fun applyInitialized() {
         decorations.forEach { tracked ->
-            tracked.decoration.setServerSideIfInitialized()
+            applyDecoration(tracked.decoration)
+        }
+    }
+
+    private fun applyDecoration(decoration: WlrXdgToplevelDecoration) {
+        if (decoration.setRequestedModeIfInitialized()) {
+            changed(decoration.toplevel.pointerId, decoration.requestedServerSide)
         }
     }
 
